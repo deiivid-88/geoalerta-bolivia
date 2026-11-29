@@ -1,90 +1,144 @@
-# GeoAlerta
+# GeoAlerta Bolivia
 
 **Información territorial para actuar a tiempo.**
 
-GeoAlerta es una plataforma de inteligencia territorial para Bolivia. Permite visualizar, analizar, registrar y gestionar información georreferenciada sobre actividades mineras: su ubicación, tipo de actividad, situación administrativa (con respaldo documental) y posibles irregularidades.
+Plataforma web de inteligencia territorial, monitoreo satelital 2D/3D y priorización operativa para la minería aurífera aluvial en Bolivia (Desafío **ORO-4.2**). **GeoAlerta Bolivia** cierra la brecha entre la **detección satelital**, la **evaluación de riesgo ambiental y valor recuperable**, y la **acción verificable en campo**.
 
-Evoluciona el prototipo TERRAMINA. Ver la [auditoría](docs/01-AUDITORIA.md).
+> **Demo en producción (Vercel):** `[Pega aquí tu enlace de Vercel, ej. https://geoalerta-bolivia.vercel.app]`  
+> **Guía rápida para el jurado:** Al ingresar a la plataforma, haz clic en el botón **`Demo 60s`** en la barra superior derecha para ejecutar el recorrido automático completo por las 15 escenas clave (usa `Espacio` para avanzar o `P` para pausar).
 
-| Documento | Contenido |
-|---|---|
-| [docs/01-AUDITORIA.md](docs/01-AUDITORIA.md) | Estado del proyecto original y decisiones tomadas |
-| [docs/02-DISENO.md](docs/02-DISENO.md) | Identidad, navegación y componentes |
-| [docs/03-MODELO-DE-DATOS.md](docs/03-MODELO-DE-DATOS.md) | Entidades, reglas y **decisiones de datos pendientes** |
-| [docs/04-BASE-DE-DATOS.md](docs/04-BASE-DE-DATOS.md) | Cómo conectar PostgreSQL/PostGIS y qué información se necesita |
+---
 
-## Estructura
+## 1. Problema y propuesta de valor
 
+El monitoreo de la minería aurífera aluvial en Bolivia enfrenta tres cuellos de botella críticos: la **nubosidad amazónica** que bloquea sensores ópticos, la **falta de priorización territorial** para desplegar brigadas con presupuestos limitados y el **desacople entre denuncias, registros y evidencia espacial**.
+
+**GeoAlerta Bolivia** resuelve estos retos integrando:
+1. **Escala nacional:** Priorización de **89 zonas críticas** (celdas de $5\,\text{km}$) cruzando persistencia minera, expansión 2022–2026, turbidez fluvial y radar sin nubes.
+2. **Zona piloto de alta precisión (Tipuani–Mapiri–Kaka):** Modelamiento en **relieve 3D**, comparador multitemporal (2022 vs. 2026) y priorización de los **Top 15 cuadrantes** ($1.5\,\text{km}$).
+3. **De la alerta a la acción rentable:** Matriz **Riesgo Ambiental ($\text{Hg}$) vs. Valor Recuperable**, simulador paramétrico de reprocesamiento gravimétrico libre de mercurio y exportación directa de rutas **`.gpx`** y **`.csv`** para brigadas en campo.
+
+---
+
+## 2. Funcionalidades principales
+
+### Inteligencia Geoespacial y Motor ORO-4.2
+* **Visor 2D y Relieve 3D intercambiable:** Combina **Leaflet** (2D) y **MapLibre GL JS** (3D WebGL) con elevación de terreno abierta (*AWS Terrarium*) e imagen satelital (*Esri World Imagery*), proyectando overlays ráster sobre los cañones fluviales y extruyendo columnas 3D proporcionales al índice de prioridad.
+* **Recorrido Global `Demo 60s`:** Controlador automatizado en la barra superior que recorre acceso por roles, dashboard, mapa nacional con fichas, cambio de capas ORO-4.2, vuelo 3D al AOI, comparador, simulador y todos los módulos operativos en 60 segundos.
+* **Tour Guiado ORO-4.2 (4 pasos):** Recorrido interactivo dentro del mapa territorial que controla cámara, modo 2D/3D y encendido automático de capas.
+* **Comparador de Cortina (Swipe 2022 vs. 2026):** Modal interactivo con 4 modos alineados al píxel:
+  * Óptico Sentinel-2 (2022 vs. 2026)
+  * Sentinel-2 (2026) vs. Turbidez fluvial ($\text{NDTI}$)
+  * Sentinel-2 (2026) vs. Riesgo ambiental de $\text{Hg}$ + Pasivos en reposo
+  * Óptico Sentinel-2 vs. Radar Sentinel-1 ($\text{VV}$, operación sin nubes)
+* **Matriz Riesgo vs. Valor y Simulador de Reprocesamiento Limpio:**
+  * Gráfico interactivo de 4 cuadrantes para los Top 15 sitios (`CRITICO_REPROCESABLE`, `ALTO_RIESGO_CONTENCION`, `OPORTUNIDAD_REPROCESO`, `MONITOREO`) con vuelo directo al mapa y protocolos de brigada.
+  * Calculadora paramétrica que estima el oro recuperable limpio ($\text{Au}$ en $\text{kg}$ y $\text{USD}$) y el mercurio evitado ($\text{kg}$ de $\text{Hg}$) a partir del volumen de colas ($\text{m}^3$).
+  * Exportación al vuelo en formato **`.gpx`** (compatible offline con Garmin, OsmAnd y Gaia GPS), **`.csv`** y enlace directo a **Google Maps**.
+
+### Plataforma Integral de Gestión Territorial
+* **Inicio / Dashboard:** Indicadores consolidados de registros mineros, alertas activas y denuncias pendientes.
+* **Registros Mineros:** Padrón filtrable por departamento, provincia, municipio, tipo de minería, situación administrativa y verificación documental.
+* **Denuncias Ciudadanas:** Portal público con código de seguimiento y bandeja institucional de validación.
+* **Observaciones Satelitales e Información Institucional:** Historial de detecciones y catálogo de respaldos documentales.
+* **Análisis Territorial, Alertas, Informes y Administración:** Estadísticas departamentales, gestión de alertas prioritarias, generación de reportes y control de roles/auditoría.
+
+---
+
+## 3. Metodología satelital (Motor ORO-4.2)
+
+El procesamiento satelital se construyó en **Google Earth Engine (GEE)** utilizando datos abiertos de la Agencia Espacial Europea (ESA) y capas hidrográficas globales:
+
+* **Sensores ópticos (Sentinel-2):** Cálculo de índices espectrales ($\text{NDVI}$, $\text{MNDWI}$, $\text{BSI}$ y turbidez en agua $\text{NDTI}$) para distinguir frentes activos, expansión 2022–2026 y pasivos/colas en reposo.
+* **Radar de apertura sintética (Sentinel-1 SAR, banda $\text{VV}$):** Detección de anomalías operativas sobre cauces incluso bajo cobertura nubosa persistente.
+* **Confinamiento topográfico y filtros:** Restricción al corredor fluvial mediante *MERIT Hydro* y *JRC* ($\text{HAND} < 35\,\text{m}$) y exclusión de áreas urbanas (*ESA WorldCover*).
+* **Fórmula de priorización compuesta:**
+
+$$\text{Prioridad Total} = 0.60 \times \text{Índice de Riesgo Ambiental (Hg)} + 0.40 \times \text{Índice de Valor Recuperable}$$
+
+* **Estimación conservadora de volumen de colas:** Calculada sobre el $20\%$ del área intervenida con un espesor promedio referencial de $1.5\,\text{m}$ ($\text{m}^3$), destinada a priorizar el muestreo metalúrgico y ambiental en terreno.
+
+---
+
+## 4. Arquitectura y stack tecnológico
+
+| Capa | Tecnologías |
+| :--- | :--- |
+| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons |
+| **Cartografía 2D y 3D** | Leaflet (2D), MapLibre GL JS (3D WebGL), AWS Terrarium DEM, Esri World Imagery, OSM |
+| **Procesamiento Satelital** | Google Earth Engine (Sentinel-2, Sentinel-1 SAR, MERIT Hydro, JRC, ESA WorldCover) |
+| **Datos Geoespaciales** | GeoJSON (WGS84 / EPSG:4326), Overlays Ráster PNG georreferenciados, CSV y generación dinámica de GPX |
+| **Despliegue** | Vercel (CI/CD conectado a GitHub) |
+
+### Estructura principal del repositorio
+
+```text
+├── public/
+│   └── brand/
+│       ├── bolivia_adm3_ligero.geojson       # Límites territoriales ligeros
+│       ├── desafio4_bolivia_zonas.geojson    # 89 celdas nacionales priorizadas (ORO-4.2)
+│       └── piloto/
+│           ├── s2_2022.png / s2_2026.png     # Óptico Sentinel-2 (Tipuani-Mapiri-Kaka)
+│           ├── ndti_2026.png                 # Turbidez fluvial NDTI
+│           ├── s1_vv_2026.png                # Radar Sentinel-1 VV sin nubes
+│           ├── riesgo_hg_2026.png            # Mapa de calor de riesgo ambiental Hg
+│           ├── pasivos_2026.png              # Colas y pasivos en reposo
+│           ├── top15_cuadrantes.geojson      # Top 15 sitios priorizados con métricas
+│           └── top15_sitios.csv              # Coordenadas GPS operativas
+└── src/
+    ├── components/
+    │   ├── AppShell.tsx                      # Navegación global y lanzador Demo 60s
+    │   ├── Demo60sController.tsx             # Orquestador automático de 15 escenas (60s)
+    │   ├── GeoMap.tsx                        # Visor territorial 2D (Leaflet)
+    │   ├── GeoMap3D.tsx                      # Visor territorial 3D con terreno y extrusión (MapLibre)
+    │   ├── GuidedTourORO42.tsx               # Tour interactivo de 4 pasos en el mapa
+    │   ├── PilotoSwipeModal.tsx              # Comparador de cortina 2022 vs. 2026
+    │   └── Oro42DecisionModal.tsx            # Matriz Riesgo/Valor, Simulador y exportación GPX
+    └── pages/
+        ├── MapaPage.tsx                      # Integración de filtros, capas, 2D/3D y modales
+        └── ...                               # Dashboard, Registros, Denuncias, Análisis, Alertas, Informes
 ```
-├─ src/                    Frontend React + TypeScript + Vite + Tailwind + Leaflet
-│  ├─ app/                 sesión, almacén de datos, enrutador, notificaciones
-│  ├─ components/          kit de interfaz, gráficos, mapa, componentes de registros
-│  ├─ domain/              catálogos, permisos, validación, consultas, importación y exportación (lógica pura)
-│  ├─ services/            DataProvider: demoProvider (navegador) | httpProvider (API)
-│  ├─ pages/               las 10 secciones más denuncia y seguimiento públicos
-│  ├─ data/                semilla demostrativa y geografía de referencia
-│  └─ types/domain.ts      modelo de dominio
-├─ backend/                API FastAPI + PostgreSQL/PostGIS
-│  ├─ app/                 routers, esquemas, seguridad, permisos, importadores
-│  ├─ db/migrations/       esquema SQL (fuente de verdad)
-│  ├─ scripts/             migrar, crear administrador, cargar fuentes, respaldo y restauración
-│  └─ tests/
-└─ public/brand/           ← colocar aquí el logotipo oficial
-```
 
-## Ejecutar
+---
 
-### Modo demostrativo (sin base de datos)
+## 5. Instalación y ejecución local
+
+Requisitos previos: **Node.js 18+** y **npm**.
 
 ```bash
+# 1. Clonar el repositorio
+git clone https://github.com/deiivid-88/geoalerta-bolivia.git
+cd geoalerta-bolivia
+
+# 2. Instalar dependencias
 npm install
-npm run dev            # http://127.0.0.1:5173
+
+# 3. Ejecutar en entorno de desarrollo
+npm run dev
+
+# 4. Compilar para producción
+npm run build
 ```
 
-Las cuentas de prueba se muestran en la pantalla de acceso (una por rol). Los datos son ficticios, están marcados como DEMO y se guardan solo en ese navegador.
+---
 
-### Modo base de datos central
+## 6. Costos, escalabilidad y sostenibilidad
 
-Ver [docs/04-BASE-DE-DATOS.md](docs/04-BASE-DE-DATOS.md). En resumen: configurar `backend/.env`, ejecutar `scripts.migrate`, `scripts.create_admin` y `uvicorn`, y crear `.env.local` con `VITE_DATA_MODE=api`.
+Al operar sobre datos satelitales abiertos de Copernicus/ESA y software open-source, **GeoAlerta Bolivia** elimina **$0 en licencias de imágenes satelitales comerciales** (ahorro estimado superior a $\$50{,}000\,\text{USD/año}$ frente a esquemas propietarios).
 
-## Pruebas
+| Escenario | Alcance | Estimación referencial (USD) |
+| :--- | :--- | :--- |
+| **Prototipo actual** | Hosting web, capas preprocesadas y datos abiertos | $\$0 - \$45 / \text{mes}$ |
+| **Piloto operativo (6 meses)** | Infraestructura nube + validación en campo (Top 15) + laboratorio de $\text{Hg}$ | $\$8{,}500 - \$14{,}000$ *(costo directo)* / $\$22{,}000 - \$38{,}000$ *(consultoría llave en mano)* |
+| **Suscripción municipal (Multi-tenant)** | Espacio dedicado por municipio/mancomunidad + actualización satelital mensual | $\$1{,}200 - \$2{,}400 / \text{año}$ *(más laboratorio local opcional)* |
+| **Operación nacional sostenida** | Monitoreo continuo del país, equipo técnico y validaciones trimestrales | $\$35{,}000 - \$56{,}000 / \text{año}$ |
 
-```bash
-npm test                                   # 35 pruebas: dominio, reglas, permisos y renderizado de todas las páginas por rol
-npm run build                              # tsc + build de producción
-cd backend && .venv\Scripts\python -m pytest   # unitarias, API e integración (esta última requiere TEST_DATABASE_URL)
-```
+**Modelo de sostenibilidad:** Con **20 municipios o mancomunidades** suscritas (financiables con una fracción mínima de sus regalías mineras), el sistema cubre el $100\%$ de su operación nacional y habilita acceso gratuito para municipios pequeños y comunidades vulnerables.
 
-## Roles
+---
 
-| Rol | Puede |
-|---|---|
-| Administrador | Todo: usuarios, configuración, eliminar, clasificar |
-| Analista SIG | Crear y editar registros y coordenadas, importar y exportar, registrar y revisar observaciones, alertas, informes. **No** clasifica ni ve datos de denunciantes |
-| Revisor institucional | Revisar denuncias (con datos de contacto), clasificar con respaldo, verificación documental, derivar alertas, bitácora |
-| Consulta institucional | Solo lectura de mapas, registros y estadísticas, y descarga de informes |
+## 7. Transparencia metodológica y notas técnicas
 
-La matriz completa está en *Administración → Matriz de permisos*. Es idéntica en el frontend y en el backend, y una prueba lo verifica.
-
-## Despliegue (producción)
-
-1. **Frontend:** `npm run build` genera `dist/`, que se sirve como estático (Nginx o IIS). Las rutas usan `#`, así que no requiere reescrituras.
-2. **Backend:**
-   ```
-   uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 4
-   ```
-   Se ejecuta como servicio detrás de un proxy inverso con HTTPS, que publique `/api/` en el mismo dominio que el frontend.
-3. **Configuración del backend:**
-   - `CORS_ORIGINS` con el dominio real.
-   - `JWT_SECRET` y `CONTACT_ENCRYPTION_KEY` únicos. **Si se pierde la clave de cifrado, los contactos guardados dejan de poder leerse:** respáldela aparte.
-   - `STORAGE_DIR` fuera del directorio web, incluido en los respaldos.
-4. **Mapa base:** `VITE_TILE_URL` debe apuntar a un proveedor con licencia o a un servidor de teselas institucional. Los servidores públicos de OpenStreetMap no admiten uso intensivo.
-5. **Respaldos:** programar `backend/scripts/backup.ps1` (Programador de tareas de Windows o cron) y probar `restore.ps1` periódicamente.
-
-## Limitaciones conocidas
-
-- Sin logotipo oficial todavía.
-- Ninguna integración institucional está activa: todas figuran como «integración pendiente».
-- Los límites departamentales, las áreas protegidas y los ríos son polígonos aproximados de referencia, no cartografía oficial.
-- El comparador satelital usa ilustraciones esquemáticas, no imágenes reales. La integración con imágenes (Sentinel Hub, Google Earth Engine u otro) queda pendiente de definir.
-- La prueba de integración con PostGIS está escrita, pero no se ha ejecutado porque no hay una base disponible.
+* **Carácter referencial:** Los límites administrativos, áreas protegidas y cauces mostrados en el visor son referenciales y no sustituyen la cartografía oficial ni las resoluciones administrativas de las autoridades competentes.
+* **Validación en terreno:** Los resultados del simulador económico y del índice de riesgo de $\text{Hg}$ constituyen pre-estimaciones paramétricas satelitales orientadas a focalizar inspecciones; los valores definitivos requieren muestreo ambiental y ensayos metalúrgicos en campo.
+* **Uso responsable de IA:** Durante el desarrollo se emplearon herramientas de IA generativa (**Claude** para el diseño y estructuración del dashboard/interfaz web y **Gemini** para el ajuste de scripts de Google Earth Engine, integración cartográfica 2D/3D, depuración y documentación), validando manualmente cada capa en GEE, visores GeoJSON y compilaciones de producción en Vercel.
