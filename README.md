@@ -69,7 +69,7 @@ Cada polígono exportado incluye en `properties`:
 * `pixeles_sar`: conteo de píxeles con anomalía radar SAR
 
 ---
-
+.
 ## Estructura del Repositorio
 
 ```text
