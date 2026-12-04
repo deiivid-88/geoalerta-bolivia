@@ -15,7 +15,7 @@ $$\text{Google Earth Engine (GEE)} \rightarrow \text{GeoJSON Nacional Ligero} \r
 ---
 
 ## Capas del Visor Cartográfico (`GeoMap.tsx`)
-
+.
 ### Capas Territoriales y de Registro
 * **Registros mineros (`records` y `polygons`):** Ubicación y polígonos de operación diferenciados por estado administrativo (`ADMIN_STATUS`).
 * **Denuncias ciudadanas (`reports`):** Reportes territoriales no verificados con código de seguimiento.
