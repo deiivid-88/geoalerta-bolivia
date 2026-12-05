@@ -13,7 +13,7 @@ $$\text{Google Earth Engine (GEE)} \rightarrow \text{GeoJSON Nacional Ligero} \r
 3. **Visualización interactiva en cliente:** El visor cartográfico (`src/components/GeoMap.tsx`) carga las capas de forma asíncrona con Leaflet y permite encender/apagar cada capa de manera independiente, consultar tooltips detallados y cruzar la evidencia satelital con registros, áreas protegidas, municipios y denuncias ciudadanas.
 
 ---
-
+.
 ## Capas del Visor Cartográfico (`GeoMap.tsx`)
 .
 ### Capas Territoriales y de Registro
