@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import type { AreaGeometry, CitizenReport, MiningRecord, SatelliteObservation, SourceDocument, TerritorialAlert } from '../types/domain';
 import { BOLIVIA_CENTER, BOLIVIA_ZOOM, DEPARTMENTS, PROTECTED_AREAS_DEMO, RIVERS_DEMO } from '../data/boliviaGeo';
 import { ADMIN_STATUS, ALERT_PRIORITY, DATA_COLORS, MINING_TYPE, OBSERVATION_TYPE, REPORT_CATEGORY } from '../domain/catalogs';
+import { fetchJsonCached } from '../services/geoCache';
 
 export type MapLayerKey =
   | 'records'
@@ -75,6 +76,8 @@ export interface GeoMapProps {
   /** Marca temporal de un punto buscado por coordenadas. */
   pin?: { lat: number; lng: number } | null;
   fitToData?: boolean;
+  /** Opacidad global (0..1) de las capas ráster satelitales de la Zona Piloto. */
+  pilotoOpacity?: number;
   ariaLabel?: string;
 }
 
@@ -205,11 +208,15 @@ export const GeoMap: React.FC<GeoMapProps> = ({
   className = 'h-[480px]',
   pin,
   fitToData,
+  pilotoOpacity = 0.92,
   ariaLabel = 'Mapa territorial de Bolivia'
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const groups = useRef<Record<string, L.LayerGroup>>({});
+  const pilotoOverlaysRef = useRef<Array<{ overlay: L.ImageOverlay; factor: number }>>([]);
+  const pilotoOpacityRef = useRef(pilotoOpacity);
+  pilotoOpacityRef.current = pilotoOpacity;
   const baseLayerRef = useRef<L.TileLayer | null>(null);
   const [basemap, setBasemap] = useState<'mapa' | 'satelite'>('mapa');
   const onSelectRef = useRef(onSelect);
@@ -223,26 +230,19 @@ export const GeoMap: React.FC<GeoMapProps> = ({
   const [top15GeoJson, setTop15GeoJson] = useState<any>(null);
 
   useEffect(() => {
-    fetch('/brand/bolivia_adm3_ligero.geojson')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data) setAdm3GeoJson(data);
-      })
-      .catch(() => {});
-
-    fetch('/brand/desafio4_bolivia_zonas.geojson')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data) setDesafio4GeoJson(data);
-      })
-      .catch(() => {});
-
-    fetch('/brand/piloto/top15_cuadrantes.geojson')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data) setTop15GeoJson(data);
-      })
-      .catch(() => {});
+    let active = true;
+    fetchJsonCached<any>('/brand/bolivia_adm3_ligero.geojson').then((data) => {
+      if (active && data) setAdm3GeoJson(data);
+    });
+    fetchJsonCached<any>('/brand/desafio4_bolivia_zonas.geojson').then((data) => {
+      if (active && data) setDesafio4GeoJson(data);
+    });
+    fetchJsonCached<any>('/brand/piloto/top15_cuadrantes.geojson').then((data) => {
+      if (active && data) setTop15GeoJson(data);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -251,15 +251,11 @@ export const GeoMap: React.FC<GeoMapProps> = ({
     baseLayerRef.current = null;
     // Encuadre inicial: territorio boliviano completo.
     map.fitBounds(BOLIVIA_BOUNDS, { padding: [8, 8] });
-   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+    L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
     [
       'departments',
       'rivers',
       'protectedAreas',
-      'pilotoS2_2022',
-      'pilotoS2_2026',
-      'pilotoNdti',
-      'pilotoSar',
       'pilotoS2_2022',
       'pilotoS2_2026',
       'pilotoNdti',
@@ -362,7 +358,6 @@ export const GeoMap: React.FC<GeoMapProps> = ({
 
 
   // Capas ráster Zona Piloto: Confluencia Tipuani - Mapiri - Kaka
-// Capas ráster Zona Piloto: Confluencia Tipuani - Mapiri - Kaka
   useEffect(() => {
     const g = groups.current;
     if (!mapRef.current || !g.pilotoS2_2022) return;
@@ -375,25 +370,21 @@ export const GeoMap: React.FC<GeoMapProps> = ({
       'pilotoPasivos',
       'pilotoBorde'
     ].forEach((k) => g[k]?.clearLayers());
+    pilotoOverlaysRef.current = [];
 
-    if (layers.pilotoS2_2022) {
-      L.imageOverlay('/brand/piloto/s2_2022.png', PILOTO_BOUNDS, { opacity: 0.95 }).addTo(g.pilotoS2_2022);
-    }
-    if (layers.pilotoS2_2026) {
-      L.imageOverlay('/brand/piloto/s2_2026.png', PILOTO_BOUNDS, { opacity: 0.95 }).addTo(g.pilotoS2_2026);
-    }
-    if (layers.pilotoNdti) {
-      L.imageOverlay('/brand/piloto/ndti_2026.png', PILOTO_BOUNDS, { opacity: 0.95 }).addTo(g.pilotoNdti);
-    }
-    if (layers.pilotoSar) {
-      L.imageOverlay('/brand/piloto/s1_vv_2026.png', PILOTO_BOUNDS, { opacity: 0.95 }).addTo(g.pilotoSar);
-    }
-    if (layers.pilotoRiesgoHg) {
-      L.imageOverlay('/brand/piloto/riesgo_hg_2026.png', PILOTO_BOUNDS, { opacity: 0.85 }).addTo(g.pilotoRiesgoHg);
-    }
-    if (layers.pilotoPasivos) {
-      L.imageOverlay('/brand/piloto/pasivos_2026.png', PILOTO_BOUNDS, { opacity: 0.9 }).addTo(g.pilotoPasivos);
-    }
+    const addOverlay = (key: string, url: string, factor = 1) => {
+      const overlay = L.imageOverlay(url, PILOTO_BOUNDS, {
+        opacity: Math.min(1, Math.max(0.05, pilotoOpacityRef.current * factor))
+      }).addTo(g[key]);
+      pilotoOverlaysRef.current.push({ overlay, factor });
+    };
+
+    if (layers.pilotoS2_2022) addOverlay('pilotoS2_2022', '/brand/piloto/s2_2022.webp', 1);
+    if (layers.pilotoS2_2026) addOverlay('pilotoS2_2026', '/brand/piloto/s2_2026.webp', 1);
+    if (layers.pilotoNdti) addOverlay('pilotoNdti', '/brand/piloto/ndti_2026.webp', 1);
+    if (layers.pilotoSar) addOverlay('pilotoSar', '/brand/piloto/s1_vv_2026.webp', 1);
+    if (layers.pilotoRiesgoHg) addOverlay('pilotoRiesgoHg', '/brand/piloto/riesgo_hg_2026.webp', 0.9);
+    if (layers.pilotoPasivos) addOverlay('pilotoPasivos', '/brand/piloto/pasivos_2026.webp', 0.95);
 
     if (
       layers.pilotoS2_2022 ||
@@ -420,6 +411,13 @@ export const GeoMap: React.FC<GeoMapProps> = ({
     layers.pilotoRiesgoHg,
     layers.pilotoPasivos
   ]);
+
+  // Actualizar opacidad de capas piloto en vivo sin recrear los overlays
+  useEffect(() => {
+    pilotoOverlaysRef.current.forEach(({ overlay, factor }) => {
+      overlay.setOpacity(Math.min(1, Math.max(0.05, pilotoOpacity * factor)));
+    });
+  }, [pilotoOpacity]);
 
   // Top 15 cuadrantes prioritarios ORO-4.2 y puntos GPS (Zona Piloto)
   useEffect(() => {

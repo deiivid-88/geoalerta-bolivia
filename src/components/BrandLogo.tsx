@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 
 /**
- * Muestra el logotipo OFICIAL de GeoAlerta desde /public/brand/.
- * Si el archivo todavía no se ha colocado, muestra solo el nombre en texto:
- * no se genera ni se sustituye por ningún símbolo inventado.
+ * Muestra el logotipo OFICIAL de GeoAlerta desde /public/brand/ sin modificarlo.
+ * Si el archivo no existe o falla al cargar, muestra únicamente el nombre en texto.
  */
 const CANDIDATES = {
-  light: ['/brand/geoalerta-logo.svg', '/brand/geoalerta-logo.png'],
-  inverse: ['/brand/geoalerta-logo-inverse.svg', '/brand/geoalerta-logo-inverse.png', '/brand/geoalerta-logo.svg', '/brand/geoalerta-logo.png']
+  light: ['/brand/geoalerta-logo.jpeg', '/brand/geoalerta-logo.svg', '/brand/geoalerta-logo.png'],
+  inverse: ['/brand/geoalerta-logo.jpeg', '/brand/geoalerta-logo-inverse.svg', '/brand/geoalerta-logo-inverse.png', '/brand/geoalerta-logo.svg', '/brand/geoalerta-logo.png']
 };
 
 export const BrandLogo: React.FC<{ variant?: 'light' | 'inverse'; className?: string; showSlogan?: boolean }> = ({ variant = 'light', className = 'h-9', showSlogan }) => {
@@ -16,7 +15,24 @@ export const BrandLogo: React.FC<{ variant?: 'light' | 'inverse'; className?: st
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
   if (idx < list.length) {
-    return <img src={base + list[idx]} alt="GeoAlerta" className={`${className} w-auto object-contain`} onError={() => setIdx((i) => i + 1)} />;
+    const src = list[idx];
+    const isLightRaster = src.endsWith('.jpeg') || src.endsWith('.jpg');
+    const img = (
+      <img
+        src={base + src}
+        alt="GeoAlerta — Información territorial para actuar a tiempo"
+        className={`${className} w-auto object-contain rounded`}
+        onError={() => setIdx((i) => i + 1)}
+      />
+    );
+    if (variant === 'inverse' && isLightRaster) {
+      return (
+        <span className="inline-flex items-center rounded-lg bg-[#FCF6E8] px-2.5 py-1.5 shadow-sm w-fit">
+          {img}
+        </span>
+      );
+    }
+    return img;
   }
   return (
     <span className="inline-flex flex-col leading-none" aria-label="GeoAlerta">

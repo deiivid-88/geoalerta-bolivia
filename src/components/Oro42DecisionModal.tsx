@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BarChart3, Calculator, Download, ExternalLink, MapPin, Navigation, ShieldAlert, X } from 'lucide-react';
+import { BarChart3, Calculator, Download, ExternalLink, MapPin, Navigation, Printer, ShieldAlert, X } from 'lucide-react';
+import { fetchJsonCached } from '../services/geoCache';
 
 interface Top15Site {
   rank: number;
@@ -112,6 +113,93 @@ function downloadGpx(sites: Top15Site[], filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function printSiteReport(
+  site: Top15Site,
+  params: { gradeGPerM3: number; recoveryPct: number; goldUsdPerG: number; hgRatio: number }
+) {
+  const meta = getCategoryMeta(site.categoria);
+  const goldGrams = site.vol_colas_m3 * params.gradeGPerM3 * (params.recoveryPct / 100);
+  const goldKg = goldGrams / 1000;
+  const grossUsd = goldGrams * params.goldUsdPerG;
+  const hgAvoidedKg = (goldGrams * params.hgRatio) / 1000;
+  const generatedAt = new Date().toLocaleString('es-BO');
+  const protocolItems = meta.protocol.map((p) => `<li>${escapeXml(p)}</li>`).join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>GeoAlerta Bolivia · Ficha ORO-4.2 Sitio #${site.rank}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; margin: 28px; line-height: 1.45; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #17364D; padding-bottom: 12px; margin-bottom: 18px; }
+    h1 { font-size: 20px; margin: 0; color: #17364D; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: #087F8C; margin: 18px 0 8px; }
+    .meta { font-size: 11px; color: #475569; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; background: ${meta.color}; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0; }
+    .card { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; background: #f8fafc; }
+    .label { font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+    .val { font-size: 16px; font-weight: 800; color: #17364D; margin-top: 2px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+    td, th { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+    th { background: #f1f5f9; width: 42%; color: #334155; }
+    ul { margin: 6px 0 0 18px; font-size: 12px; }
+    footer { margin-top: 24px; padding-top: 10px; border-top: 1px solid #cbd5e1; font-size: 10px; color: #64748b; }
+    @media print { body { margin: 12mm; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>GeoAlerta Bolivia — Ficha Técnica de Campo (ORO-4.2)</h1>
+      <div class="meta">Zona Piloto Tipuani–Mapiri–Kaka · Cuadrante prioritario #${site.rank} · Generado: ${escapeXml(generatedAt)}</div>
+    </div>
+    <span class="badge">${escapeXml(meta.label)}</span>
+  </header>
+
+  <div class="grid">
+    <div class="card"><div class="label">Prioridad Total</div><div class="val">${site.prioridad_total.toFixed(1)} / 100</div></div>
+    <div class="card"><div class="label">Riesgo Ambiental Hg</div><div class="val">${site.riesgo_indice} / 100</div></div>
+    <div class="card"><div class="label">Valor Recuperable</div><div class="val">${site.valor_indice} / 100</div></div>
+  </div>
+
+  <h2>Ubicación y Métricas Satelitales</h2>
+  <table>
+    <tr><th>Coordenadas GPS (WGS84)</th><td>${site.lat.toFixed(6)}, ${site.lon.toFixed(6)}</td></tr>
+    <tr><th>Superficie persistente (2022–2026)</th><td>${site.ha_persistente} ha</td></tr>
+    <tr><th>Expansión nueva (2022→2026)</th><td>${site.ha_nuevo} ha</td></tr>
+    <tr><th>Pasivos / colas en reposo</th><td>${site.ha_pasivo} ha</td></tr>
+    <tr><th>Volumen estimado de colas</th><td>${Math.round(site.vol_colas_m3).toLocaleString('es-BO')} m&sup3;</td></tr>
+    <tr><th>Turbidez fluvial (NDTI) / Píxeles SAR</th><td>${site.ndti_turbidez} · ${site.pixeles_sar} px</td></tr>
+  </table>
+
+  <h2>Pre-estimación de Reprocesamiento Limpio (Libre de Mercurio)</h2>
+  <div class="grid">
+    <div class="card"><div class="label">Oro recuperable</div><div class="val">${goldKg >= 1 ? `${goldKg.toFixed(2)} kg` : `${Math.round(goldGrams).toLocaleString('es-BO')} g`}</div></div>
+    <div class="card"><div class="label">Valor bruto potencial</div><div class="val">$${Math.round(grossUsd).toLocaleString('es-BO')} USD</div></div>
+    <div class="card"><div class="label">Mercurio evitado</div><div class="val">${hgAvoidedKg.toFixed(1)} kg Hg</div></div>
+  </div>
+  <div class="meta">Parámetros aplicados: ley ${params.gradeGPerM3.toFixed(2)} g Au/m&sup3;, recuperación gravimétrica ${params.recoveryPct}%, precio $${params.goldUsdPerG} USD/g, ratio ${params.hgRatio.toFixed(1)} g Hg/g Au.</div>
+
+  <h2>Protocolo Recomendado para Brigada</h2>
+  <ul>${protocolItems}</ul>
+
+  <footer>
+    Documento referencial generado por GeoAlerta Bolivia (Desafío 04 · ORO-4.2). Las estimaciones satelitales orientan la priorización de inspección y muestreo en campo y no sustituyen ensayos metalúrgicos ni actas administrativas oficiales.
+  </footer>
+</body>
+</html>`;
+
+  const w = window.open('', '_blank', 'noopener,noreferrer,width=880,height=740');
+  if (!w) return;
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 250);
+}
+
 interface Oro42DecisionModalProps {
   onClose: () => void;
   onFlyToSite: (lat: number, lng: number) => void;
@@ -138,8 +226,7 @@ export const Oro42DecisionModal: React.FC<Oro42DecisionModalProps> = ({ onClose,
   }, [onClose]);
 
   useEffect(() => {
-    fetch('/brand/piloto/top15_cuadrantes.geojson')
-      .then((res) => (res.ok ? res.json() : null))
+    fetchJsonCached<any>('/brand/piloto/top15_cuadrantes.geojson')
       .then((data) => {
         if (!Array.isArray(data?.features)) return;
         const parsed: Top15Site[] = data.features
@@ -167,7 +254,6 @@ export const Oro42DecisionModal: React.FC<Oro42DecisionModalProps> = ({ onClose,
         setSites(parsed);
         if (parsed.length > 0) setSelectedRank(parsed[0].rank);
       })
-      .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
 
@@ -474,13 +560,13 @@ export const Oro42DecisionModal: React.FC<Oro42DecisionModalProps> = ({ onClose,
                     </div>
 
                     {/* Acciones directas de campo */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-ink-200">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-ink-200">
                       <button
                         type="button"
                         onClick={() => onFlyToSite(selectedSite.lat, selectedSite.lon)}
                         className="inline-flex items-center justify-center gap-1.5 rounded-md bg-navy-900 px-2.5 py-2 text-xs font-semibold text-white hover:bg-navy-800"
                       >
-                        <MapPin className="w-3.5 h-3.5" /> Ir al mapa
+                        <MapPin className="w-3.5 h-3.5" /> Mapa
                       </button>
                       <a
                         href={`https://www.google.com/maps/search/?api=1&query=${selectedSite.lat},${selectedSite.lon}`}
@@ -488,14 +574,24 @@ export const Oro42DecisionModal: React.FC<Oro42DecisionModalProps> = ({ onClose,
                         rel="noopener noreferrer"
                         className="inline-flex items-center justify-center gap-1.5 rounded-md border border-ink-200 bg-white px-2.5 py-2 text-xs font-semibold text-navy-900 hover:bg-teal-50"
                       >
-                        <ExternalLink className="w-3.5 h-3.5 text-teal-800" /> Google Maps
+                        <ExternalLink className="w-3.5 h-3.5 text-teal-800" /> G. Maps
                       </a>
                       <button
                         type="button"
                         onClick={() => downloadGpx([selectedSite], `sitio_oro42_rank${selectedSite.rank}.gpx`)}
                         className="inline-flex items-center justify-center gap-1.5 rounded-md border border-teal-700/30 bg-teal-50 px-2.5 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100"
                       >
-                        <Navigation className="w-3.5 h-3.5" /> Punto .gpx
+                        <Navigation className="w-3.5 h-3.5" /> .gpx
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          printSiteReport(selectedSite, { gradeGPerM3, recoveryPct, goldUsdPerG, hgRatio })
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 rounded-md border border-ink-200 bg-ivory-50 px-2.5 py-2 text-xs font-semibold text-navy-900 hover:bg-teal-50"
+                        title="Imprimir o guardar ficha técnica del sitio en PDF"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-teal-800" /> Ficha PDF
                       </button>
                     </div>
                   </div>

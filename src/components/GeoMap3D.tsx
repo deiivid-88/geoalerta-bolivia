@@ -5,7 +5,53 @@ import { DEFAULT_LAYERS, GeoMap, type MapSelection } from './GeoMap';
 import { BOLIVIA_CENTER, BOLIVIA_ZOOM } from '../data/boliviaGeo';
 import { ADMIN_STATUS, ALERT_PRIORITY } from '../domain/catalogs';
 
-type GeoMap3DProps = React.ComponentProps<typeof GeoMap>;
+type GeoMap3DProps = React.ComponentProps<typeof GeoMap> & {
+  onFallback2D?: () => void;
+};
+
+function isWebGLSupported(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(
+      window.WebGLRenderingContext &&
+        (canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+class Map3DErrorBoundary extends React.Component<
+  { onFallback2D?: () => void; children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="h-full w-full flex flex-col items-center justify-center gap-3 bg-ivory-50 p-6 text-center">
+          <p className="text-sm font-bold text-navy-900">No se pudo inicializar el visor 3D (WebGL).</p>
+          <p className="text-xs text-ink-600 max-w-md">
+            Este navegador o equipo no tiene aceleración gráfica WebGL disponible en este momento. Puedes continuar explorando todas las capas en el mapa 2D.
+          </p>
+          {this.props.onFallback2D && (
+            <button
+              type="button"
+              onClick={this.props.onFallback2D}
+              className="rounded-md bg-navy-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-navy-800"
+            >
+              Volver a vista 2D
+            </button>
+          )}
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const PILOTO_COORDS: [[number, number], [number, number], [number, number], [number, number]] = [
   [-67.98, -15.32], // Noroeste [lng, lat]
@@ -59,7 +105,7 @@ function top15Html(p: Record<string, any>): string {
   `;
 }
 
-export const GeoMap3D: React.FC<GeoMap3DProps> = ({
+const GeoMap3DInner: React.FC<GeoMap3DProps> = ({
   records = [],
   reports = [],
   satellites = [],
@@ -67,6 +113,8 @@ export const GeoMap3D: React.FC<GeoMap3DProps> = ({
   layers: layersProp,
   onSelect,
   focus,
+  pilotoOpacity = 0.92,
+  onFallback2D,
   className = 'h-[480px]',
   ariaLabel = 'Mapa territorial 3D de Bolivia'
 }) => {
@@ -78,11 +126,12 @@ export const GeoMap3D: React.FC<GeoMap3DProps> = ({
 
   const layers = { ...DEFAULT_LAYERS, ...layersProp };
   const [mapReady, setMapReady] = useState(false);
+  const [webglFailed, setWebglFailed] = useState(() => !isWebGLSupported());
   const [basemap, setBasemap] = useState<'satelite' | 'mapa'>('satelite');
   const [exaggeration, setExaggeration] = useState<number>(2);
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    if (!containerRef.current || mapRef.current || webglFailed) return;
 
     const fz = focus?.zoom ?? BOLIVIA_ZOOM;
     const initialCenter: [number, number] = focus
@@ -92,7 +141,9 @@ export const GeoMap3D: React.FC<GeoMap3DProps> = ({
     const initialPitch = focus && fz >= 10 ? 60 : 42;
     const initialBearing = focus && fz >= 10 ? -25 : 0;
 
-    const map = new maplibregl.Map({
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
       container: containerRef.current,
       center: initialCenter,
       zoom: initialZoom,
@@ -129,7 +180,11 @@ export const GeoMap3D: React.FC<GeoMap3DProps> = ({
           { id: 'base-osm', type: 'raster', source: 'osm-base', layout: { visibility: 'none' } }
         ]
       }
-    });
+      });
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
@@ -152,12 +207,12 @@ export const GeoMap3D: React.FC<GeoMap3DProps> = ({
 
       // 2. Overlays ráster Zona Piloto sobre el relieve 3D
       const pilotoOverlays: { id: string; url: string }[] = [
-        { id: 'piloto-s2-2022', url: '/brand/piloto/s2_2022.png' },
-        { id: 'piloto-s2-2026', url: '/brand/piloto/s2_2026.png' },
-        { id: 'piloto-ndti', url: '/brand/piloto/ndti_2026.png' },
-        { id: 'piloto-sar', url: '/brand/piloto/s1_vv_2026.png' },
-        { id: 'piloto-riesgo-hg', url: '/brand/piloto/riesgo_hg_2026.png' },
-        { id: 'piloto-pasivos', url: '/brand/piloto/pasivos_2026.png' }
+        { id: 'piloto-s2-2022', url: '/brand/piloto/s2_2022.webp' },
+        { id: 'piloto-s2-2026', url: '/brand/piloto/s2_2026.webp' },
+        { id: 'piloto-ndti', url: '/brand/piloto/ndti_2026.webp' },
+        { id: 'piloto-sar', url: '/brand/piloto/s1_vv_2026.webp' },
+        { id: 'piloto-riesgo-hg', url: '/brand/piloto/riesgo_hg_2026.webp' },
+        { id: 'piloto-pasivos', url: '/brand/piloto/pasivos_2026.webp' }
       ];
       pilotoOverlays.forEach(({ id, url }) => {
         map.addSource(id, { type: 'image', url, coordinates: PILOTO_COORDS });
@@ -165,7 +220,7 @@ export const GeoMap3D: React.FC<GeoMap3DProps> = ({
           id: `layer-${id}`,
           type: 'raster',
           source: id,
-          paint: { 'raster-opacity': id === 'piloto-riesgo-hg' ? 0.85 : 0.92 },
+          paint: { 'raster-opacity': id === 'piloto-riesgo-hg' ? pilotoOpacity * 0.9 : pilotoOpacity },
           layout: { visibility: 'none' }
         });
       });
@@ -379,6 +434,25 @@ export const GeoMap3D: React.FC<GeoMap3DProps> = ({
     map.setLayoutProperty('base-osm', 'visibility', basemap === 'mapa' ? 'visible' : 'none');
   }, [basemap, mapReady]);
 
+  // Ajustar opacidad de overlays ráster piloto en 3D
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const specs: [string, number][] = [
+      ['layer-piloto-s2-2022', 1],
+      ['layer-piloto-s2-2026', 1],
+      ['layer-piloto-ndti', 1],
+      ['layer-piloto-sar', 1],
+      ['layer-piloto-riesgo-hg', 0.9],
+      ['layer-piloto-pasivos', 0.95]
+    ];
+    specs.forEach(([id, factor]) => {
+      if (map.getLayer(id)) {
+        map.setPaintProperty(id, 'raster-opacity', Math.min(1, Math.max(0.05, pilotoOpacity * factor)));
+      }
+    });
+  }, [pilotoOpacity, mapReady]);
+
   // Ajustar exageración del relieve 3D
   useEffect(() => {
     const map = mapRef.current;
@@ -512,6 +586,26 @@ export const GeoMap3D: React.FC<GeoMap3DProps> = ({
     map.easeTo({ pitch: isTilted ? 0 : 60, bearing: isTilted ? 0 : -25, duration: 700 });
   };
 
+  if (webglFailed) {
+    return (
+      <div className={`relative w-full ${className} flex flex-col items-center justify-center gap-3 bg-ivory-50 p-6 text-center`}>
+        <p className="text-sm font-bold text-navy-900">Vista 3D no disponible en este navegador (WebGL desactivado).</p>
+        <p className="text-xs text-ink-600 max-w-md">
+          Puedes seguir visualizando todas las capas satelitales, el comparador 2022–2026 y la matriz ORO-4.2 en la vista 2D.
+        </p>
+        {onFallback2D && (
+          <button
+            type="button"
+            onClick={onFallback2D}
+            className="rounded-md bg-navy-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-navy-800"
+          >
+            Volver a vista 2D
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className={`relative w-full ${className}`}>
       <div ref={containerRef} className="w-full h-full z-0" role="region" aria-label={ariaLabel} />
@@ -568,3 +662,9 @@ export const GeoMap3D: React.FC<GeoMap3DProps> = ({
     </div>
   );
 };
+
+export const GeoMap3D: React.FC<GeoMap3DProps> = (props) => (
+  <Map3DErrorBoundary onFallback2D={props.onFallback2D}>
+    <GeoMap3DInner {...props} />
+  </Map3DErrorBoundary>
+);
