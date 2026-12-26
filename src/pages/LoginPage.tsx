@@ -23,17 +23,21 @@ export const LoginPage: React.FC = () => {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const doLogin = async (targetEmail: string, targetPassword: string) => {
     setError('');
     setBusy(true);
     try {
-      await login(email, password);
+      await login(targetEmail, targetPassword);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.');
     } finally {
       setBusy(false);
     }
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await doLogin(email, password);
   };
 
   const quickUsers =
@@ -95,7 +99,7 @@ export const LoginPage: React.FC = () => {
 
           <div className="rounded-md border border-dashed border-gold-400 bg-gold-50 p-3 text-xs text-gold-900 space-y-2">
             <p>
-              <strong>Acceso rápido de presentación.</strong>{' '}
+              <strong>Acceso rápido de presentación (1 clic).</strong>{' '}
               {DATA_MODE === 'demo'
                 ? 'Modo demostrativo local.'
                 : 'Conectado a base de datos central.'}{' '}
@@ -109,11 +113,13 @@ export const LoginPage: React.FC = () => {
                 <button
                   key={u.id}
                   type="button"
+                  disabled={busy}
                   onClick={() => {
                     setEmail(u.email);
                     setPassword(u.pass);
+                    void doLogin(u.email, u.pass);
                   }}
-                  className="text-left rounded px-2 py-1 bg-white/70 hover:bg-white border border-gold-200"
+                  className="text-left rounded px-2 py-1.5 bg-white/80 hover:bg-white border border-gold-200 transition-colors disabled:opacity-50"
                 >
                   <strong>{ROLE[u.role].label}</strong> · {u.email}
                 </button>

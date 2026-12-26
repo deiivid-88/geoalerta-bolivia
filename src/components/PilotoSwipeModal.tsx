@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, MoveHorizontal, X } from 'lucide-react';
+import { fetchJsonCached } from '../services/geoCache';
 
 interface SwipePreset {
   id: string;
@@ -18,8 +19,8 @@ const SWIPE_PRESETS: SwipePreset[] = [
     tabLabel: 'Óptico 2022 vs. 2026',
     leftLabel: 'Sentinel-2 · 2022',
     rightLabel: 'Sentinel-2 · 2026',
-    leftBase: '/brand/piloto/s2_2022.png',
-    rightBase: '/brand/piloto/s2_2026.png',
+    leftBase: '/brand/piloto/s2_2022.webp',
+    rightBase: '/brand/piloto/s2_2026.webp',
     caption: 'Desliza la cortina para comparar el ensanchamiento del cauce y la pérdida de cobertura vegetal ribereña en 4 años.'
   },
   {
@@ -27,9 +28,9 @@ const SWIPE_PRESETS: SwipePreset[] = [
     tabLabel: '2026 vs. Turbidez NDTI',
     leftLabel: 'Sentinel-2 · 2026',
     rightLabel: 'Turbidez fluvial NDTI (2026)',
-    leftBase: '/brand/piloto/s2_2026.png',
-    rightBase: '/brand/piloto/s2_2026.png',
-    rightOverlays: ['/brand/piloto/ndti_2026.png'],
+    leftBase: '/brand/piloto/s2_2026.webp',
+    rightBase: '/brand/piloto/s2_2026.webp',
+    rightOverlays: ['/brand/piloto/ndti_2026.webp'],
     caption: 'La escala azul a rojo identifica la carga de sedimentos en suspensión sobre los ríos Tipuani, Mapiri y Kaka.'
   },
   {
@@ -37,9 +38,9 @@ const SWIPE_PRESETS: SwipePreset[] = [
     tabLabel: '2026 vs. Riesgo Hg + Pasivos',
     leftLabel: 'Sentinel-2 · 2026',
     rightLabel: 'Riesgo Hg (0–100) + Pasivos',
-    leftBase: '/brand/piloto/s2_2026.png',
-    rightBase: '/brand/piloto/s2_2026.png',
-    rightOverlays: ['/brand/piloto/riesgo_hg_2026.png', '/brand/piloto/pasivos_2026.png'],
+    leftBase: '/brand/piloto/s2_2026.webp',
+    rightBase: '/brand/piloto/s2_2026.webp',
+    rightOverlays: ['/brand/piloto/riesgo_hg_2026.webp', '/brand/piloto/pasivos_2026.webp'],
     caption: 'Combina el mapa de calor de riesgo ambiental de mercurio (amarillo–rojo oscuro) con colas y pasivos en reposo (morado).'
   },
   {
@@ -47,8 +48,8 @@ const SWIPE_PRESETS: SwipePreset[] = [
     tabLabel: 'Óptico vs. Radar SAR',
     leftLabel: 'Sentinel-2 Óptico (2026)',
     rightLabel: 'Radar Sentinel-1 VV (sin nubes)',
-    leftBase: '/brand/piloto/s2_2026.png',
-    rightBase: '/brand/piloto/s1_vv_2026.png',
+    leftBase: '/brand/piloto/s2_2026.webp',
+    rightBase: '/brand/piloto/s1_vv_2026.webp',
     caption: 'Contraste entre imagen óptica y retrodispersión de radar SAR capaz de monitorear el cauce incluso bajo cobertura nubosa.'
   }
 ];
@@ -82,8 +83,7 @@ export const PilotoSwipeModal: React.FC<PilotoSwipeModalProps> = ({ onClose }) =
   }, [onClose]);
 
   useEffect(() => {
-    fetch('/brand/piloto/top15_cuadrantes.geojson')
-      .then((res) => (res.ok ? res.json() : null))
+    fetchJsonCached<any>('/brand/piloto/top15_cuadrantes.geojson')
       .then((data) => {
         if (!Array.isArray(data?.features)) return;
         const acc = data.features.reduce(
@@ -99,8 +99,7 @@ export const PilotoSwipeModal: React.FC<PilotoSwipeModalProps> = ({ onClose }) =
           { persistente: 0, nuevo: 0, pasivo: 0, volColas: 0 }
         );
         setStats(acc);
-      })
-      .catch(() => {});
+      });
   }, []);
 
   const updateFromClientX = (clientX: number) => {
@@ -205,7 +204,28 @@ export const PilotoSwipeModal: React.FC<PilotoSwipeModalProps> = ({ onClose }) =
             {/* Lado izquierdo recortado con clip-path (alineación exacta al píxel) */}
             <div
               className="absolute inset-0 pointer-events-none"
-              style={{ clipPath: `inset(0 ${100 - position}\% 0 0)` }} > <img src={preset.leftBase} alt={preset.leftLabel} draggable={false} className="w-full h-full pointer-events-none select-none" /> </div>  {/* Etiquetas flotantes izquierda / derecha */} <span className="pointer-events-none absolute top-2.5 left-2.5 rounded bg-navy-900/85 px-2 py-1 text-[11px] font-semibold text-white border border-white/15"> {preset.leftLabel} </span> <span className="pointer-events-none absolute top-2.5 right-2.5 rounded bg-teal-800/90 px-2 py-1 text-[11px] font-semibold text-white border border-white/15"> {preset.rightLabel} </span>  {/* Línea divisoria y tirador */} <div className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_8px_rgba(0,0,0,0.85)]" style={{ left: `${position}%` }}
+              style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
+            >
+              <img
+                src={preset.leftBase}
+                alt={preset.leftLabel}
+                draggable={false}
+                className="w-full h-full pointer-events-none select-none"
+              />
+            </div>
+
+            {/* Etiquetas flotantes izquierda / derecha */}
+            <span className="pointer-events-none absolute top-2.5 left-2.5 rounded bg-navy-900/85 px-2 py-1 text-[11px] font-semibold text-white border border-white/15">
+              {preset.leftLabel}
+            </span>
+            <span className="pointer-events-none absolute top-2.5 right-2.5 rounded bg-teal-800/90 px-2 py-1 text-[11px] font-semibold text-white border border-white/15">
+              {preset.rightLabel}
+            </span>
+
+            {/* Línea divisoria y tirador */}
+            <div
+              className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_8px_rgba(0,0,0,0.85)]"
+              style={{ left: `${position}%` }}
             >
               <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-navy-900 text-white shadow-lg">
                 <MoveHorizontal className="w-4 h-4" />

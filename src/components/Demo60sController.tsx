@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Lock, Mail, Pause, Play, RotateCcw, ShieldCheck, SkipBack, SkipForward, Timer, X } from 'lucide-react';
 import { navigate } from '../app/router';
 import { useSession } from '../app/session';
+import { ROLE } from '../domain/catalogs';
+import type { Permission } from '../domain/permissions';
 import { BrandLogo } from './BrandLogo';
 
 export type DemoMapScene = 'nacional-ficha' | 'nacional-oro42' | 'piloto-3d' | 'swipe' | 'decision' | 'clear';
@@ -23,6 +25,7 @@ interface DemoScene {
   label: string;
   path: string;
   durationSec: number;
+  permission?: Permission;
   mapScene?: DemoMapScene;
   showLoginPreview?: boolean;
   cue: string;
@@ -131,6 +134,7 @@ const DEMO_SCENES: DemoScene[] = [
     label: 'Informes',
     path: '/informes',
     durationSec: 2,
+    permission: 'informes.generate',
     cue: 'Generación de reportes consolidados listos para municipios y autoridades.'
   },
   {
@@ -138,25 +142,34 @@ const DEMO_SCENES: DemoScene[] = [
     label: 'Administración',
     path: '/admin',
     durationSec: 2,
+    permission: 'audit.view',
     cue: 'Control de usuarios, perfiles institucionales y trazabilidad completa de auditoría.'
   }
 ];
-
-const TOTAL_SECONDS = DEMO_SCENES.reduce((acc, s) => acc + s.durationSec, 0);
 
 interface Demo60sControllerProps {
   onClose: () => void;
 }
 
 export const Demo60sController: React.FC<Demo60sControllerProps> = ({ onClose }) => {
-  const { session } = useSession();
+  const { session, can } = useSession();
+  const scenes = useMemo(
+    () =>
+      DEMO_SCENES.filter((s) => {
+        if (!s.permission) return true;
+        if (s.path === '/admin') return can('audit.view') || can('admin.users');
+        return can(s.permission);
+      }),
+    [can]
+  );
+  const totalSeconds = useMemo(() => scenes.reduce((acc, s) => acc + s.durationSec, 0), [scenes]);
   const [sceneIdx, setSceneIdx] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [paused, setPaused] = useState(false);
   const [finished, setFinished] = useState(false);
 
-  const scene = DEMO_SCENES[sceneIdx] ?? DEMO_SCENES[0];
-  const userEmail = (session?.user as any)?.email || 'administrador@geoalerta.bo';
+  const scene = scenes[sceneIdx] ?? scenes[0];
+  const userEmail = session?.user?.email || 'administrador@geoalerta.bo';
 
   useEffect(() => {
     setElapsedMs(0);
@@ -177,7 +190,7 @@ export const Demo60sController: React.FC<Demo60sControllerProps> = ({ onClose })
       setElapsedMs((prev) => {
         const next = prev + 100;
         if (next >= durationMs) {
-          if (sceneIdx < DEMO_SCENES.length - 1) {
+          if (sceneIdx < scenes.length - 1) {
             setSceneIdx((i) => i + 1);
           } else {
             setFinished(true);
@@ -188,7 +201,7 @@ export const Demo60sController: React.FC<Demo60sControllerProps> = ({ onClose })
       });
     }, 100);
     return () => window.clearInterval(timer);
-  }, [paused, finished, sceneIdx, scene.durationSec]);
+  }, [paused, finished, sceneIdx, scene.durationSec, scenes.length]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -197,7 +210,7 @@ export const Demo60sController: React.FC<Demo60sControllerProps> = ({ onClose })
 
       if (e.code === 'Space' || e.key === 'ArrowRight') {
         e.preventDefault();
-        if (sceneIdx < DEMO_SCENES.length - 1) {
+        if (sceneIdx < scenes.length - 1) {
           setFinished(false);
           setSceneIdx((i) => i + 1);
         }
@@ -214,12 +227,12 @@ export const Demo60sController: React.FC<Demo60sControllerProps> = ({ onClose })
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sceneIdx]);
+  }, [sceneIdx, scenes.length]);
 
-  const completedBeforeSec = DEMO_SCENES.slice(0, sceneIdx).reduce((acc, s) => acc + s.durationSec, 0);
-  const totalElapsedSec = Math.min(TOTAL_SECONDS, completedBeforeSec + elapsedMs / 1000);
-  const remainingSec = Math.max(0, Math.ceil(TOTAL_SECONDS - totalElapsedSec));
-  const globalPct = Math.min(100, (totalElapsedSec / TOTAL_SECONDS) * 100);
+  const completedBeforeSec = scenes.slice(0, sceneIdx).reduce((acc, s) => acc + s.durationSec, 0);
+  const totalElapsedSec = Math.min(totalSeconds, completedBeforeSec + elapsedMs / 1000);
+  const remainingSec = Math.max(0, Math.ceil(totalSeconds - totalElapsedSec));
+  const globalPct = Math.min(100, totalSeconds > 0 ? (totalElapsedSec / totalSeconds) * 100 : 100);
 
   const restart = () => {
     setFinished(false);
@@ -267,16 +280,16 @@ export const Demo60sController: React.FC<Demo60sControllerProps> = ({ onClose })
             </div>
 
             <div className="flex flex-wrap gap-1.5 justify-center">
-              {['Administrador', 'Analista Satelital', 'Fiscalizador', 'Portal Ciudadano'].map((role, i) => (
+              {Object.entries(ROLE).map(([key, meta]) => (
                 <span
-                  key={role}
+                  key={key}
                   className={`rounded-md px-2 py-0.5 text-[10px] font-bold border ${
-                    i === 0
+                    session?.user?.role === key
                       ? 'bg-navy-900 text-white border-navy-900'
                       : 'bg-ivory-50 text-ink-600 border-ink-200'
                   }`}
                 >
-                  {role}
+                  {meta.label}
                 </span>
               ))}
             </div>
@@ -306,7 +319,7 @@ export const Demo60sController: React.FC<Demo60sControllerProps> = ({ onClose })
             <div className="flex items-center gap-1.5 min-w-0">
               <Timer className="w-3.5 h-3.5 text-gold-400 shrink-0" />
               <span className="text-[11px] font-bold uppercase tracking-wide text-gold-400 shrink-0">
-                {sceneIdx + 1}/{DEMO_SCENES.length}
+                {sceneIdx + 1}/{scenes.length}
               </span>
               <span className="text-xs font-bold truncate">{scene.label}</span>
             </div>
@@ -363,10 +376,10 @@ export const Demo60sController: React.FC<Demo60sControllerProps> = ({ onClose })
 
               <button
                 type="button"
-                disabled={sceneIdx === DEMO_SCENES.length - 1}
+                disabled={sceneIdx === scenes.length - 1}
                 onClick={() => {
                   setFinished(false);
-                  setSceneIdx((i) => Math.min(DEMO_SCENES.length - 1, i + 1));
+                  setSceneIdx((i) => Math.min(scenes.length - 1, i + 1));
                 }}
                 aria-label="Siguiente escena"
                 className="rounded p-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-35 disabled:pointer-events-none"

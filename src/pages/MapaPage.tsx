@@ -3,6 +3,7 @@ import { ArrowLeftRight, BarChart3, Box, Compass, Crosshair, Download, ExternalL
 import type { AdminStatus, MiningType, VerificationState } from '../types/domain';
 import { useData } from '../app/data';
 import { navigate, useRoute } from '../app/router';
+import { useToast } from '../app/toast';
 import { DEFAULT_LAYERS, GeoMap, MapLegend, type LayerVisibility, type MapLayerKey, type MapSelection } from '../components/GeoMap';
 import { GuidedTourORO42, TOUR_STEPS } from '../components/GuidedTourORO42';
 import { DEMO_MAP_EVENT, getDemoMapScene, type DemoMapScene } from '../components/Demo60sController';
@@ -88,6 +89,7 @@ const LAYER_GROUPS: { id: 'base' | 'nacional' | 'piloto'; title: string; keys: M
 
 export const MapaPage: React.FC = () => {
   const route = useRoute();
+  const toast = useToast();
   const { miningRecords, reports, satellites, alerts, sourceDocuments } = useData();
 
   const [department, setDepartment] = useState(route.query.get('departamento') ?? '');
@@ -113,6 +115,14 @@ export const MapaPage: React.FC = () => {
   const [tourStep, setTourStep] = useState<number | null>(null);
   const [swipeOpen, setSwipeOpen] = useState(false);
   const [decisionOpen, setDecisionOpen] = useState(false);
+  const [pilotoOpacity, setPilotoOpacity] = useState(0.92);
+  const anyPilotoRasterOn =
+    layers.pilotoS2_2022 ||
+    layers.pilotoS2_2026 ||
+    layers.pilotoNdti ||
+    layers.pilotoSar ||
+    layers.pilotoRiesgoHg ||
+    layers.pilotoPasivos;
 
   const dept = DEPARTMENTS.find((d) => d.name === department);
   const provinces = dept ? Array.from(new Set(dept.municipalities.map((m) => m.province))) : [];
@@ -261,7 +271,10 @@ export const MapaPage: React.FC = () => {
     e.preventDefault();
     const c = parseCoordinateQuery(search);
     if (c) {
-      if (!isInsideBolivia(c.lat, c.lng)) return alert('Las coordenadas indicadas están fuera de Bolivia.');
+      if (!isInsideBolivia(c.lat, c.lng)) {
+        toast('error', 'Las coordenadas indicadas están fuera de Bolivia.');
+        return;
+      }
       setPin(c);
       setFocus({ ...c, zoom: 12, key: `pin:${search}` });
     } else if (searchResults[0]) pickResult(searchResults[0]);
@@ -456,6 +469,24 @@ export const MapaPage: React.FC = () => {
                   ))}
                   {group.id === 'piloto' && (
                     <div className="pt-2 space-y-1.5">
+                      {anyPilotoRasterOn && (
+                        <label className="block rounded-md border border-ink-200 bg-ivory-50 px-2.5 py-2 text-[11px] text-ink-700 space-y-1">
+                          <div className="flex items-center justify-between font-semibold text-navy-900">
+                            <span>Opacidad capas piloto</span>
+                            <span className="tabular-nums text-teal-800">{Math.round(pilotoOpacity * 100)}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={20}
+                            max={100}
+                            step={5}
+                            value={Math.round(pilotoOpacity * 100)}
+                            onChange={(e) => setPilotoOpacity(Number(e.target.value) / 100)}
+                            aria-label="Opacidad de capas satelitales piloto"
+                            className="w-full accent-teal-700 cursor-pointer"
+                          />
+                        </label>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -518,6 +549,7 @@ export const MapaPage: React.FC = () => {
               focus={focus}
               pin={pin}
               highlightDepartment={department}
+              pilotoOpacity={pilotoOpacity}
             />
           ) : (
             <Suspense
@@ -540,6 +572,8 @@ export const MapaPage: React.FC = () => {
                 focus={focus}
                 pin={pin}
                 highlightDepartment={department}
+                pilotoOpacity={pilotoOpacity}
+                onFallback2D={() => setViewMode('2d')}
               />
             </Suspense>
           )}
